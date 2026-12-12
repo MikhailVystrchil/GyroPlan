@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import sqrt
 
 import numpy as np
@@ -26,11 +26,13 @@ class SearchReport:
     sigma_after: np.ndarray
     sigma_xy_after: np.ndarray
     tolerance: float | None = None
+    existing: list[tuple[int, int]] = field(default_factory=list)
 
     def summary(self) -> str:
         base, best, median = self.optimized[0], self.optimized[-1], self.random_band[-1, 1]
+        kind = f"новых сторон (учтено {len(self.existing)} имеющихся)" if self.existing else "сторон"
         return (
-            f"{self.counts[-1]} сторон: наибольшая СКП {base:.3f} → {best:.3f} м (−{100 * (1 - best / base):.0f} %); "
+            f"{self.counts[-1]} {kind}: наибольшая СКП {base:.3f} → {best:.3f} м (−{100 * (1 - best / base):.0f} %); "
             f"случайный выбор — медиана {median:.3f} м"
         )
 
@@ -39,7 +41,7 @@ def analyze_search(
     net: Network, observations: list[Observation], accuracy: Accuracy, count: int,
     method: str = "swap", samples: int = 300, seed: int = 0, tolerance: float | None = None,
 ) -> SearchReport:
-    """Решает задачу для 1..count сторон, сравнивает с жадным, худшим и случайным выбором и считает ошибки пунктов."""
+    """Решает задачу для 1..count сторон, сравнивает с жадным и случайным выбором и считает ошибки пунктов."""
     p = build_problem(net, observations, accuracy)
     rng = np.random.default_rng(seed)
     base = sqrt(max_variance(p.Q0))
@@ -57,7 +59,7 @@ def analyze_search(
     report = SearchReport(
         selection, list(range(count + 1)), optimized, greedy_sigma, worst_sigma, np.array(band), list(p.point_ids),
         np.sqrt(before[0::2] + before[1::2]), np.sqrt(after[0::2] + after[1::2]),
-        np.sqrt(np.c_[after[0::2], after[1::2]]), tolerance,
+        np.sqrt(np.c_[after[0::2], after[1::2]]), tolerance, [tuple(sorted(s)) for s in net.azimuths],
     )
     logger.info(report.summary())
     return report

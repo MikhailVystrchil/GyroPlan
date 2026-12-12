@@ -26,7 +26,7 @@ def plot_search_plotly(net: Network, report: SearchReport) -> go.Figure:
 
     stages = ["start"] + [s.stage for s in sel.trace]
     sigmas = [sel.baseline_max_sigma] + [s.max_sigma for s in sel.trace]
-    texts = ["без азимутов"] + [f"{s.stage}: {s.sides}" for s in sel.trace]
+    texts = ["с имеющимися азимутами" if report.existing else "без азимутов"] + [f"{s.stage}: {s.sides}" for s in sel.trace]
     fig.add_trace(go.Scatter(
         x=list(range(len(sigmas))), y=sigmas, mode="lines+markers", line=dict(color="lightgray"),
         marker=dict(size=10, color=[STAGE_COLORS[s] for s in stages]), text=texts,
@@ -58,7 +58,7 @@ def plot_search_plotly(net: Network, report: SearchReport) -> go.Figure:
                     showscale=True, colorbar=dict(title="СКП, м")),
         hovertemplate=(
             "Пункт %{customdata[0]:.0f}<br>σx = %{customdata[1]:.3f} м<br>σy = %{customdata[2]:.3f} м"
-            "<br>σp = %{customdata[3]:.3f} м (без азимутов %{customdata[4]:.3f} м)<extra></extra>"
+            "<br>σp = %{customdata[3]:.3f} м (до добавления сторон %{customdata[4]:.3f} м)<extra></extra>"
         ),
     ), row=2, col=1)
     fig.add_trace(go.Scatter(
@@ -66,15 +66,19 @@ def plot_search_plotly(net: Network, report: SearchReport) -> go.Figure:
         textposition="top right", marker=dict(size=16, symbol="circle-open", line=dict(color="black", width=2)),
         name="Наибольшая СКП", hoverinfo="skip",
     ), row=2, col=1)
+    if report.existing:
+        old_x, old_y = _segments(pts, report.existing)
+        fig.add_trace(go.Scatter(x=old_x, y=old_y, mode="lines", line=dict(color="dodgerblue", width=5),
+                                 name="Ранее определённые стороны", hoverinfo="skip"), row=2, col=1)
     chosen_x, chosen_y = _segments(pts, sel.sides)
-    fig.add_trace(go.Scatter(x=chosen_x, y=chosen_y, mode="lines", line=dict(color="orange", width=5), name="Выбранные стороны", hoverinfo="skip"), row=2, col=1)
+    fig.add_trace(go.Scatter(x=chosen_x, y=chosen_y, mode="lines", line=dict(color="orange", width=5), name="Добавляемые стороны", hoverinfo="skip"), row=2, col=1)
     known = sorted(net.known)
     fig.add_trace(go.Scatter(x=pts[known, 0], y=pts[known, 1], mode="markers", marker=dict(size=11, color="red", symbol="triangle-up"),
                              name="Исходные", hoverinfo="skip"), row=2, col=1)
 
     fig.update_xaxes(title_text="Шаг", dtick=1, row=1, col=1)
     fig.update_yaxes(title_text="Наибольшая СКП положения, м", row=1, col=1)
-    fig.update_xaxes(title_text="Число сторон с азимутом", dtick=1, row=1, col=2)
+    fig.update_xaxes(title_text="Число добавляемых сторон с азимутом", dtick=1, row=1, col=2)
     fig.update_yaxes(title_text="Наибольшая СКП положения, м", row=1, col=2)
     fig.update_xaxes(title_text="Y (восток), м", row=2, col=1)
     fig.update_yaxes(title_text="X (север), м", scaleanchor="x3", scaleratio=1, row=2, col=1)
