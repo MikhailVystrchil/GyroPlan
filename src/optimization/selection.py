@@ -1,6 +1,8 @@
 from dataclasses import dataclass
+from functools import cached_property
 from itertools import combinations
 from math import comb, sqrt
+from typing import Sequence
 
 import numpy as np
 from loguru import logger
@@ -16,11 +18,20 @@ EXHAUSTIVE_LIMIT = 200_000
 
 
 @dataclass(frozen=True)
+class Step:
+    """Шаг поиска: этап, текущий набор сторон и наибольшая СКП положения пункта."""
+    stage: str
+    sides: list[tuple[int, int]]
+    max_sigma: float
+
+
+@dataclass(frozen=True)
 class Selection:
-    """Выбранные стороны и наибольшая СКП положения пункта до и после добавления азимутов."""
+    """Выбранные стороны, наибольшая СКП до и после добавления азимутов и ход поиска."""
     sides: list[tuple[int, int]]
     max_sigma: float
     baseline_max_sigma: float
+    trace: list[Step]
 
 
 @dataclass(frozen=True)
@@ -29,6 +40,28 @@ class Problem:
     G: np.ndarray
     Q0: np.ndarray
     w: float
+
+    @cached_property
+    def QG(self) -> np.ndarray:
+        return self.Q0 @ self.G.T
+
+    @cached_property
+    def GQG(self) -> np.ndarray:
+        return self.G @ self.QG
+
+    def variance(self, idx: Sequence[int]) -> float:
+        """Наибольшая дисперсия положения пункта после добавления набора idx: O(n·k²) без пересборки Q."""
+        idx = list(idx)
+        A = self.QG[:, idx]
+        S = np.eye(len(idx)) / self.w + self.GQG[np.ix_(idx, idx)]
+        d = np.diag(self.Q0) - np.einsum("ik,ik->i", A @ np.linalg.inv(S), A)
+        return float((d[0::2] + d[1::2]).max())
+
+    def sigma(self, idx: Sequence[int]) -> float:
+        return sqrt(self.variance(idx))
+
+    def step(self, stage: str, idx: Sequence[int]) -> Step:
+        return Step(stage, sorted(self.sides[c] for c in idx), self.sigma(idx))
 
 
 def build_problem(net: Network, observations: list[Observation], accuracy: Accuracy) -> Problem:
@@ -41,19 +74,21 @@ def build_problem(net: Network, observations: list[Observation], accuracy: Accur
     return Problem([s for s, u in zip(sides, useful) if u], G[useful], precision.cov, 1 / accuracy.azimuth.rad**2)
 
 
-def greedy(p: Problem, count: int) -> list[int]:
+def greedy(p: Problem, count: int) -> tuple[list[int], list[Step]]:
     """Жадный выбор: на каждом шаге добавляется сторона, дающая наименьшую наибольшую погрешность."""
     chosen: list[int] = []
+    trace: list[Step] = []
     for _ in range(count):
         variances = candidate_variances(posterior(p.Q0, p.G, p.w, chosen), p.G, p.w)
         variances[chosen] = np.inf
         chosen.append(int(variances.argmin()))
-    return chosen
+        trace.append(p.step("greedy", chosen))
+    return chosen, trace
 
 
-def swap(p: Problem, count: int) -> list[int]:
+def swap(p: Problem, count: int) -> tuple[list[int], list[Step]]:
     """Жадный старт и улучшение обменом: заменяем по одной стороне на лучшую, пока выигрыш есть."""
-    chosen = greedy(p, count)
+    chosen, trace = greedy(p, count)
     best = max_variance(posterior(p.Q0, p.G, p.w, chosen))
     improved = True
     while improved:
@@ -65,40 +100,31 @@ def swap(p: Problem, count: int) -> list[int]:
             c = int(variances.argmin())
             if variances[c] < best * (1 - 1e-9):
                 chosen[pos], best, improved = c, variances[c], True
-    return chosen
+                trace.append(p.step("swap", chosen))
+    return chosen, trace
 
 
-def exhaustive(p: Problem, count: int) -> list[int]:
-    """Точный перебор всех сочетаний; диагональ Q считается через предвычисленные Q·Gᵀ и G·Q·Gᵀ."""
+def exhaustive(p: Problem, count: int) -> tuple[list[int], list[Step]]:
+    """Точный перебор всех сочетаний."""
     if comb(len(p.sides), count) > EXHAUSTIVE_LIMIT:
         raise ValueError(f"Слишком много сочетаний: C({len(p.sides)}, {count}); используйте greedy или swap")
-    QG = p.Q0 @ p.G.T
-    GQG = p.G @ QG
-    base = np.diag(p.Q0)
-    eye = np.eye(count) / p.w
-
-    def variance(idx: tuple[int, ...]) -> float:
-        A = QG[:, idx]
-        d = base - np.einsum("ik,ik->i", A @ np.linalg.inv(eye + GQG[np.ix_(idx, idx)]), A)
-        return float((d[0::2] + d[1::2]).max())
-
-    return list(min(combinations(range(len(p.sides)), count), key=variance))
+    best = list(min(combinations(range(len(p.sides)), count), key=p.variance))
+    return best, [p.step("exhaustive", best)]
 
 
 METHODS = {"greedy": greedy, "swap": swap, "exhaustive": exhaustive}
+
+
+def solve(p: Problem, count: int, method: str = "swap") -> Selection:
+    chosen, trace = METHODS[method](p, count)
+    return Selection(sorted(p.sides[c] for c in chosen), p.sigma(chosen), sqrt(max_variance(p.Q0)), trace)
 
 
 def select_azimuth_sides(
     net: Network, observations: list[Observation], accuracy: Accuracy, count: int, method: str = "swap"
 ) -> Selection:
     """Выбирает `count` сторон для гироскопических азимутов, минимизируя наибольшую СКП положения пункта."""
-    p = build_problem(net, observations, accuracy)
-    chosen = METHODS[method](p, count)
-    selection = Selection(
-        sorted(p.sides[c] for c in chosen),
-        sqrt(max_variance(posterior(p.Q0, p.G, p.w, chosen))),
-        sqrt(max_variance(p.Q0)),
-    )
+    selection = solve(build_problem(net, observations, accuracy), count, method)
     logger.info(
         "Выбор {} сторон ({}): максимум СКП {:.3f} → {:.3f} м", count, method, selection.baseline_max_sigma, selection.max_sigma
     )
