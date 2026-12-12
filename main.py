@@ -23,11 +23,15 @@ def main() -> None:
     log_sigma("Без азимутов", predict_precision(net, polyline_scheme(net), accuracy))
 
     net.add_azimuth(59, 60)
+    net.add_azimuth(50, 51)
     # необязательно, из файла: add_azimuths_from_toml(net, CONFIG_PATH)
 
     observations = polyline_scheme(net) + azimuth_scheme(net)
     precision = predict_precision(net, observations, accuracy)
     log_sigma(f"С азимутами ({len(net.azimuths)} сторон)", precision)
+
+    worst = min(precision.sides, key=lambda s: s.relative_denominator)
+    logger.info("Худшая относительная погрешность длины: сторона {}–{}, {}", worst.i, worst.j, worst.relative)
 
     OUTPUT.mkdir(exist_ok=True)
     plot_network_mpl(net, precision).savefig(OUTPUT / "network.png", dpi=200)

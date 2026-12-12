@@ -1,6 +1,7 @@
 import numpy as np
 
 from src.network import Network
+from src.precision import Precision, SideError
 
 
 def coordinates(net: Network) -> np.ndarray:
@@ -8,10 +9,25 @@ def coordinates(net: Network) -> np.ndarray:
     return np.array([(p.y, p.x) for p in net.points])
 
 
-def unique_edges(net: Network) -> set[tuple[int, int]]:
-    return {tuple(sorted(e)) for t in net.traverses for e in zip(t, t[1:])}
+def ellipse_arrays(precision: Precision) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Полуоси a, b (м) и азимуты больших полуосей (рад) всех эллипсов."""
+    e = precision.ellipses
+    return (
+        np.array([x.a.m for x in e]),
+        np.array([x.b.m for x in e]),
+        np.array([x.azimuth.rad for x in e]),
+    )
 
 
 def ellipse_scale(pts: np.ndarray, semi_major: np.ndarray, scale: float | None = None) -> float:
     """Масштаб эллипсов: по умолчанию наибольшая большая полуось — 2 % размера сети."""
     return scale or 0.02 * np.ptp(pts, axis=0).max() / semi_major.max()
+
+
+def azimuth_label(side: SideError) -> str:
+    """Подпись стороны с измеренным дирекционным углом: СКП после уравнивания."""
+    return f"σα = {side.sigma_azimuth.arcsec:.1f}″"
+
+
+def midpoints(pts: np.ndarray, sides: list[SideError]) -> np.ndarray:
+    return np.array([(pts[s.i] + pts[s.j]) / 2 for s in sides]).reshape(-1, 2)

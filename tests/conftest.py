@@ -3,19 +3,26 @@ import pytest
 
 matplotlib.use("Agg")
 
-from src.network import Network
 from src.geometry import Angle, Distance, Point
+from src.network import Network
 from src.precision import Accuracy
 
 
 @pytest.fixture
 def accuracy():
-    return Accuracy(Distance(0.01), Angle.from_arcsec(20))
+    return Accuracy(Distance(0.01), Angle.from_arcsec(20), Angle.from_arcsec(30))
+
 
 @pytest.fixture
 def corner():
     """Определяемый пункт 0 в начале координат, исходные — в 100 м по осям."""
     return Network([Point(0, 0), Point(100, 0), Point(0, 100)], {1, 2}, [])
+
+
+@pytest.fixture
+def cross(corner):
+    """Сеть corner с ходом 1–0–2: две стороны, 0–1 и 0–2."""
+    return Network(corner.points, corner.known, [[1, 0, 2]])
 
 
 @pytest.fixture
