@@ -31,3 +31,8 @@ def azimuth_label(side: SideError) -> str:
 
 def midpoints(pts: np.ndarray, sides: list[SideError]) -> np.ndarray:
     return np.array([(pts[s.i] + pts[s.j]) / 2 for s in sides]).reshape(-1, 2)
+
+
+def covariance_matrix(precision: Precision, normalize: bool = True) -> tuple[np.ndarray, str]:
+    """Матрица для отображения (корреляционная или ковариационная) и подпись цветовой шкалы."""
+    return (precision.correlation, "Корреляция") if normalize else (precision.cov, "Ковариация, м²")

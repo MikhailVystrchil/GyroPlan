@@ -30,6 +30,16 @@ class Precision:
     def sigma_p(self) -> np.ndarray:
         return np.hypot(self.sigma_x, self.sigma_y)
 
+    @property
+    def labels(self) -> list[str]:
+        """Подписи параметров в порядке строк матрицы: x0, y0, x1, y1, ..."""
+        return [f"{axis}{p}" for p in self.point_ids for axis in "xy"]
+
+    @property
+    def correlation(self) -> np.ndarray:
+        sigma = np.sqrt(np.diag(self.cov))
+        return self.cov / np.outer(sigma, sigma)
+
 
 def _row(gradient: dict[int, np.ndarray], col: dict[int, int], size: int) -> np.ndarray:
     """Строка производных по неизвестным координатам; исходные пункты пропускаются."""

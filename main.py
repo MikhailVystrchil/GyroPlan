@@ -2,9 +2,12 @@ from pathlib import Path
 
 from loguru import logger
 
+from src.export import export_results
 from src.loaders import load_network
 from src.precision import Accuracy, Precision, azimuth_scheme, polyline_scheme, predict_precision
-from src.visualization import plot_network_mpl, plot_network_plotly
+from src.visualization import (
+    plot_covariance_mpl, plot_covariance_plotly, plot_network_mpl, plot_network_plotly,
+)
 
 ROOT = Path(__file__).parent
 CONFIG_PATH = ROOT / "config.toml"
@@ -34,10 +37,16 @@ def main() -> None:
     logger.info("Худшая относительная погрешность длины: сторона {}–{}, {}", worst.i, worst.j, worst.relative)
 
     OUTPUT.mkdir(exist_ok=True)
+    export_results(net, precision, OUTPUT)
+    plot_covariance_mpl(precision).savefig(OUTPUT / "covariance.png", dpi=200)
     plot_network_mpl(net, precision).savefig(OUTPUT / "network.png", dpi=200)
-    fig = plot_network_plotly(net, precision)
-    fig.write_html(OUTPUT / "network.html", include_plotlyjs="cdn")
-    fig.show()
+
+    network_fig = plot_network_plotly(net, precision)
+    covariance_fig = plot_covariance_plotly(precision)
+    network_fig.write_html(OUTPUT / "network.html", include_plotlyjs="cdn")
+    covariance_fig.write_html(OUTPUT / "covariance.html", include_plotlyjs="cdn")
+    network_fig.show()
+    covariance_fig.show()
 
 
 if __name__ == "__main__":
