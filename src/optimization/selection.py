@@ -40,6 +40,7 @@ class Problem:
     G: np.ndarray
     Q0: np.ndarray
     w: float
+    point_ids: tuple[int, ...] = ()
 
     @cached_property
     def QG(self) -> np.ndarray:
@@ -71,7 +72,10 @@ def build_problem(net: Network, observations: list[Observation], accuracy: Accur
     sides = [e for e in net.edges() if e not in measured]
     G = design_matrix(net, [AzimuthObs(i, j) for i, j in sides], precision.point_ids)
     useful = G.any(axis=1)
-    return Problem([s for s, u in zip(sides, useful) if u], G[useful], precision.cov, 1 / accuracy.azimuth.rad**2)
+    return Problem(
+        [s for s, u in zip(sides, useful) if u], G[useful], precision.cov, 1 / accuracy.azimuth.rad**2,
+        tuple(int(i) for i in precision.point_ids),
+    )
 
 
 def greedy(p: Problem, count: int) -> tuple[list[int], list[Step]]:
@@ -111,6 +115,26 @@ def exhaustive(p: Problem, count: int) -> tuple[list[int], list[Step]]:
     best = list(min(combinations(range(len(p.sides)), count), key=p.variance))
     return best, [p.step("exhaustive", best)]
 
+
+def worst(p: Problem, count: int) -> list[int]:
+    """Эвристика худшего выбора: жадно добавляем сторону, хуже всего снижающую погрешность, затем ухудшаем обменом."""
+    chosen: list[int] = []
+    for _ in range(count):
+        variances = candidate_variances(posterior(p.Q0, p.G, p.w, chosen), p.G, p.w)
+        variances[chosen] = -np.inf
+        chosen.append(int(variances.argmax()))
+    current = p.variance(chosen)
+    improved = True
+    while improved:
+        improved = False
+        for pos in range(count):
+            rest = chosen[:pos] + chosen[pos + 1 :]
+            variances = candidate_variances(posterior(p.Q0, p.G, p.w, rest), p.G, p.w)
+            variances[rest] = -np.inf
+            c = int(variances.argmax())
+            if variances[c] > current * (1 + 1e-9):
+                chosen[pos], current, improved = c, variances[c], True
+    return chosen
 
 METHODS = {"greedy": greedy, "swap": swap, "exhaustive": exhaustive}
 

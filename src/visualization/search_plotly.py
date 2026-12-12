@@ -17,11 +17,11 @@ def _segments(pts: np.ndarray, sides: list[tuple[int, int]]) -> tuple[list, list
 
 
 def plot_search_plotly(net: Network, report: SearchReport) -> go.Figure:
-    """Ход поиска, эффективность относительно жадного и случайного выбора и карта оценок кандидатов."""
+    """Ход поиска, эффективность относительно жадного, худшего и случайного выбора и ошибки пунктов при выбранном размещении."""
     pts, sel = coordinates(net), report.selection
     fig = make_subplots(
         rows=2, cols=2, specs=[[{}, {}], [{"colspan": 2}, None]], vertical_spacing=0.12,
-        subplot_titles=("Ход поиска", "Эффективность выбора", "Кандидаты: наибольшая СКП после добавления стороны"),
+        subplot_titles=("Ход поиска", "Эффективность выбора", "Ошибки пунктов при выбранном размещении сторон"),
     )
 
     stages = ["start"] + [s.stage for s in sel.trace]
@@ -39,17 +39,32 @@ def plot_search_plotly(net: Network, report: SearchReport) -> go.Figure:
     fig.add_trace(go.Scatter(x=k, y=low, mode="lines", line=dict(width=0), fill="tonexty", fillcolor="rgba(150,150,150,0.3)",
                              name="Случайный выбор, 5–95 %"), row=1, col=2)
     fig.add_trace(go.Scatter(x=k, y=median, mode="lines", line=dict(color="gray", dash="dash"), name="Случайный выбор, медиана"), row=1, col=2)
+    fig.add_trace(go.Scatter(x=k, y=report.worst, mode="lines+markers", line=dict(color="firebrick", dash="dashdot"),
+                             name="Худший выбор (эвристика)"), row=1, col=2)
     fig.add_trace(go.Scatter(x=k, y=report.greedy, mode="lines+markers", line=dict(color="royalblue"), name="Жадный"), row=1, col=2)
     fig.add_trace(go.Scatter(x=k, y=report.optimized, mode="lines+markers", line=dict(color="seagreen", width=3), name="Выбранный метод"), row=1, col=2)
 
+    if report.tolerance:
+        fig.add_hline(y=report.tolerance, line=dict(color="black", dash="dot"), annotation_text="допуск", row=1, col=2)
+
     side_x, side_y = _segments(pts, net.edges())
     fig.add_trace(go.Scatter(x=side_x, y=side_y, mode="lines", line=dict(color="lightgray", width=1), hoverinfo="skip", showlegend=False), row=2, col=1)
-    scored = list(report.first_scores)
-    mid = np.array([(pts[i] + pts[j]) / 2 for i, j in scored])
+    ids, after, before = np.array(report.point_ids), report.sigma_after, report.sigma_before
+    peak = int(after.argmax())
+    custom = np.c_[ids, report.sigma_xy_after, after, before]
     fig.add_trace(go.Scatter(
-        x=mid[:, 0], y=mid[:, 1], mode="markers", name="Оценка кандидата",
-        marker=dict(size=8, color=list(report.first_scores.values()), colorscale="Viridis_r", showscale=True, colorbar=dict(title="σmax, м")),
-        text=[f"{i}–{j}" for i, j in scored], hovertemplate="Сторона %{text}<br>σmax = %{marker.color:.4f} м<extra></extra>",
+        x=pts[ids, 0], y=pts[ids, 1], mode="markers", name="Определяемые пункты", customdata=custom,
+        marker=dict(size=7, color=after, colorscale="Turbo", cmin=float(after.min()), cmax=float(before.max()),
+                    showscale=True, colorbar=dict(title="СКП, м")),
+        hovertemplate=(
+            "Пункт %{customdata[0]:.0f}<br>σx = %{customdata[1]:.3f} м<br>σy = %{customdata[2]:.3f} м"
+            "<br>σp = %{customdata[3]:.3f} м (без азимутов %{customdata[4]:.3f} м)<extra></extra>"
+        ),
+    ), row=2, col=1)
+    fig.add_trace(go.Scatter(
+        x=[pts[ids[peak], 0]], y=[pts[ids[peak], 1]], mode="markers+text", text=[f"max {after[peak]:.3f} м"],
+        textposition="top right", marker=dict(size=16, symbol="circle-open", line=dict(color="black", width=2)),
+        name="Наибольшая СКП", hoverinfo="skip",
     ), row=2, col=1)
     chosen_x, chosen_y = _segments(pts, sel.sides)
     fig.add_trace(go.Scatter(x=chosen_x, y=chosen_y, mode="lines", line=dict(color="orange", width=5), name="Выбранные стороны", hoverinfo="skip"), row=2, col=1)
