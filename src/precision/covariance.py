@@ -6,7 +6,7 @@ from loguru import logger
 from src.network import Network
 
 from .accuracy import Accuracy
-from .observations import DistanceObs, Observation
+from .observations import Observation
 
 
 @dataclass(frozen=True)
@@ -48,7 +48,7 @@ def predict_precision(net: Network, observations: list[Observation], accuracy: A
     """Q = (AᵀPA)⁻¹ для параметрического способа; исходные пункты безошибочны."""
     point_ids = [i for i in range(len(net.points)) if i not in net.known]
     A = design_matrix(net, observations, point_ids)
-    sigma = np.array([accuracy.distance.m if isinstance(o, DistanceObs) else accuracy.angle.rad for o in observations])
+    sigma = np.array([accuracy.sigma(o) for o in observations])
     cov = np.linalg.inv(A.T @ (A / sigma[:, None] ** 2))
     logger.info("Предрасчёт: {} измерений, {} неизвестных", *A.shape)
     return Precision(point_ids, cov)

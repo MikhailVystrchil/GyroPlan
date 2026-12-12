@@ -2,7 +2,7 @@ from collections import defaultdict
 
 from src.network import Network
 
-from .observations import AngleObs, DistanceObs, Observation
+from .observations import AngleObs, AzimuthObs, DistanceObs, Observation
 
 
 def polyline_scheme(net: Network) -> list[Observation]:
@@ -26,3 +26,8 @@ def pole_scheme(net: Network) -> list[Observation]:
     for p, nbs in neighbors.items():
         obs += [AngleObs(p, nbs[0], n) for n in nbs[1:]]
     return obs
+
+
+def azimuth_scheme(net: Network) -> list[Observation]:
+    """Дирекционные углы сторон, добавленных в сеть."""
+    return [AzimuthObs(i, j) for i, j in net.azimuths]

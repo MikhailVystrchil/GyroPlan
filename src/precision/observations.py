@@ -40,4 +40,14 @@ class AngleObs:
         return g
 
 
-Observation = DistanceObs | AngleObs
+@dataclass(frozen=True)
+class AzimuthObs:
+    """Дирекционный угол стороны i -> j (например, из гироскопических измерений)."""
+    i: int
+    j: int
+
+    def gradient(self, points: list[Point]) -> dict[int, np.ndarray]:
+        return _azimuth_gradient(points, self.i, self.j)
+
+
+Observation = DistanceObs | AngleObs | AzimuthObs
