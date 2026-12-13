@@ -58,6 +58,13 @@ class Problem:
         d = np.diag(self.Q0) - np.einsum("ik,ik->i", A @ np.linalg.inv(S), A)
         return float((d[0::2] + d[1::2]).max())
 
+    def variance_batch(self, idx: np.ndarray) -> np.ndarray:
+        """Наибольшая дисперсия для каждой строки idx формы (B, k): те же формулы, что в variance, но пачкой."""
+        A = self.QG[:, idx]
+        S = np.eye(idx.shape[1]) / self.w + self.GQG[idx[:, :, None], idx[:, None, :]]
+        d = np.diag(self.Q0)[:, None] - np.einsum("nbk,bkl,nbl->nb", A, np.linalg.inv(S), A)
+        return (d[0::2] + d[1::2]).max(axis=0)
+
     def sigma(self, idx: Sequence[int]) -> float:
         return sqrt(self.variance(idx))
 

@@ -15,7 +15,7 @@ ROOT = Path(__file__).parent
 CONFIG_PATH = ROOT / "config.toml"
 DXF_PATH = ROOT / "data" / "network.dxf"
 OUTPUT = ROOT / "output"
-AZIMUTH_COUNT = 10
+AZIMUTH_COUNT = 14
 
 
 def log_sigma(title: str, precision: Precision) -> None:
