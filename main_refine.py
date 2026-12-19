@@ -3,11 +3,11 @@ from pathlib import Path
 from loguru import logger
 
 from src.experts import (
-    format_refinement, format_refinement_summary, load_experts, refine_experts, write_refinement_csv,
+    COUNTS, format_refinement, format_refinement_summary, load_experts, refine_experts, write_refinement_csv,
 )
 from src.loaders import load_network, min_gyro_length_from_toml
 from src.network import add_azimuths_from_toml
-from src.optimization import GeneticStrategy, GreedySwapStrategy, SimulatedAnnealingStrategy
+from src.optimization import GreedySwapStrategy, SimulatedAnnealingStrategy
 from src.precision import Accuracy, azimuth_scheme, polyline_scheme
 
 ROOT = Path(__file__).parent
@@ -18,15 +18,18 @@ ZONES_PATH: Path | None = None
 EXPERTS_DIR = ROOT / "data" / "experts"
 OUTPUT = ROOT / "output"
 
+# Для каких вариантов считать (можно оставить один, например (5,), чтобы быстро проверить)
+VARIANTS = COUNTS
 # Заменять ли недопустимые стороны эксперта (зоны, короткие, уже измеренные) жадным дополнением; иначе эксперт пропускается
 REPAIR = True
-# Сколько спусков из случайных наборов запустить для сравнения (0 — не запускать; каждый спуск тем дольше, чем больше сторон)
-RANDOM_STARTS = 10
+# Сколько спусков из случайных наборов запустить для сравнения (0 — не запускать)
+RANDOM_STARTS = 5
+# Предел числа итераций одного спуска (защита от слишком долгих запусков)
+MAX_ITERATIONS = 500
 # Эталон: точный перебор, если сочетаний немного, иначе лучшее из этих стратегий (и из самих спусков)
 STRATEGIES = {
-    # "swap": GreedySwapStrategy(),
-    "annealing": SimulatedAnnealingStrategy(seed=0),
-    # # "genetic": GeneticStrategy(seed=0),
+    "swap": GreedySwapStrategy(),
+    "annealing": SimulatedAnnealingStrategy(seed=0, iterations=10_000),
 }
 
 
@@ -43,8 +46,8 @@ def main() -> int:
         return 1
 
     reports = refine_experts(
-        net, polyline_scheme(net) + azimuth_scheme(net), accuracy, data.experts,
-        strategies=STRATEGIES, repair=REPAIR, random_starts=RANDOM_STARTS,
+        net, polyline_scheme(net) + azimuth_scheme(net), accuracy, data.experts, counts=VARIANTS,
+        strategies=STRATEGIES, repair=REPAIR, random_starts=RANDOM_STARTS, max_iterations=MAX_ITERATIONS,
     )
     for report in reports:
         print(*format_refinement(report), sep="\n", end="\n\n")

@@ -6,6 +6,7 @@ from pathlib import Path
 from time import perf_counter
 
 import numpy as np
+from loguru import logger
 
 from src.network import Network
 from src.optimization import (
@@ -13,7 +14,6 @@ from src.optimization import (
     resolve_strategy,
 )
 from src.optimization.problem import Problem, build_problem
-from src.optimization.update import candidate_variances, posterior
 from src.precision import Accuracy
 from src.precision.observations import Observation
 
@@ -63,32 +63,50 @@ class RefinementReport:
     note: str = ""
 
 
-def descend(p: Problem, start: Sequence[int], max_iterations: int = 1000) -> Descent:
-    """Наискорейший спуск по заменам одной стороны. Итерация — одна принятая лучшая замена из всех возможных.
+def descend(p: Problem, start: Sequence[int], max_iterations: int = 1000, steepest: bool = False) -> Descent:
+    """Спуск по заменам одной стороны до локального минимума. Итерация — одна принятая замена.
 
-    Останавливается в локальном минимуме: когда ни одна одиночная замена не снижает наибольшую СКП.
+    По умолчанию обход позиций: для каждой стороны набора берётся лучшая из всех возможных замен и принимается, если
+    она снижает наибольшую СКП; проходы повторяются, пока замены есть (быстро: одна оценка кандидатов на замену).
+    При `steepest=True` на каждой итерации выбирается лучшая замена из всех позиций сразу (в k раз больше оценок
+    на итерацию, зато самый короткий путь). Минимум в обоих случаях один и тот же: ни одна одиночная замена не помогает.
     """
     began = perf_counter()
     chosen = list(start)
     current = p.variance(chosen)
     sigmas = [current**0.5]
     evaluations = 0
-    for _ in range(max_iterations):
-        best, move = current * (1 - 1e-9), None
-        for pos in range(len(chosen)):
-            rest = chosen[:pos] + chosen[pos + 1 :]
-            variances = candidate_variances(posterior(p.Q0, p.G, p.w, rest), p.G, p.w)
-            variances[rest] = np.inf
-            variances[chosen[pos]] = np.inf
-            evaluations += len(p.sides) - len(chosen)
-            c = int(variances.argmin())
-            if variances[c] < best:
-                best, move = float(variances[c]), (pos, c)
-        if move is None:
-            break
-        chosen[move[0]] = move[1]
-        current = p.variance(chosen)
-        sigmas.append(current**0.5)
+
+    def best_replacement(pos: int) -> tuple[float, int]:
+        nonlocal evaluations
+        rest = chosen[:pos] + chosen[pos + 1 :]
+        variances = p.candidate_variances(rest)
+        variances[rest] = np.inf
+        variances[chosen[pos]] = np.inf
+        evaluations += len(p.sides) - len(chosen)
+        c = int(variances.argmin())
+        return float(variances[c]), c
+
+    while len(sigmas) - 1 < max_iterations:
+        if steepest:
+            options = [(*best_replacement(pos), pos) for pos in range(len(chosen))]
+            variance, c, pos = min(options)
+            if variance >= current * (1 - 1e-9):
+                break
+            chosen[pos] = c
+            current = p.variance(chosen)
+            sigmas.append(current**0.5)
+        else:
+            improved = False
+            for pos in range(len(chosen)):
+                variance, c = best_replacement(pos)
+                if variance < current * (1 - 1e-9) and len(sigmas) - 1 < max_iterations:
+                    chosen[pos] = c
+                    current = p.variance(chosen)
+                    sigmas.append(current**0.5)
+                    improved = True
+            if not improved:
+                break
     return Descent(chosen, sigmas, len(sigmas) - 1, evaluations, perf_counter() - began)
 
 
@@ -96,7 +114,7 @@ def complete(p: Problem, partial: Sequence[int], count: int) -> list[int]:
     """Дополняет набор жадно (каждый раз лучшей стороной) до `count` сторон."""
     chosen = list(partial)
     while len(chosen) < count:
-        variances = candidate_variances(posterior(p.Q0, p.G, p.w, chosen), p.G, p.w)
+        variances = p.candidate_variances(chosen)
         variances[chosen] = np.inf
         chosen.append(int(variances.argmin()))
     return chosen
@@ -117,8 +135,10 @@ def reference_solution(
         pass
     best: tuple[float, list[int], str] | None = None
     for label, item in strategies.items():
+        started = perf_counter()
         chosen = resolve_strategy(item).select(p, count).chosen
         sigma = p.sigma(chosen)
+        logger.info("Эталон, {} сторон: {} дал {:.5f} м за {:.1f} с", count, label, sigma, perf_counter() - started)
         if best is None or sigma < best[0]:
             best = (sigma, sorted(chosen), f"лучшее из эвристик: {label}")
     if best is None:
@@ -129,13 +149,13 @@ def reference_solution(
 def refine_on_problem(
     p: Problem, experts: Sequence[Expert], counts: Sequence[int] = COUNTS,
     strategies: Mapping[str, str | SelectionStrategy] | None = None, repair: bool = True,
-    random_starts: int = 10, seed: int = 0, max_iterations: int = 1000,
+    random_starts: int = 10, seed: int = 0, max_iterations: int = 1000, steepest: bool = False,
 ) -> list[RefinementReport]:
     """Берёт решения экспертов как начальное приближение, спускается к локальному минимуму и сравнивает с эталоном.
 
     Стороны эксперта, которых нет среди допустимых кандидатов (зоны, длина, уже измеренные), при `repair=True`
     заменяются жадным дополнением, иначе эксперт пропускается. Для сравнения запускается `random_starts` спусков
-    из случайных наборов.
+    из случайных наборов. Ход расчёта пишется в лог.
     """
     strategies = strategies or default_strategies()
     index = {side: i for i, side in enumerate(p.sides)}
@@ -149,19 +169,28 @@ def refine_on_problem(
         except ValueError as error:
             reports.append(RefinementReport(count, None, "", [], [], [], 0, str(error)))
             continue
+        logger.info("Вариант на {} сторон: экспертов {}, поиск эталона", count, len(given))
         reference, reference_sides, kind = reference_solution(p, count, strategies)
 
         starts, descents = [], []
-        for e in given:
+        for number, e in enumerate(given, start=1):
             valid = list(dict.fromkeys(index[tuple(sorted(s))] for s in e.sides[count] if tuple(sorted(s)) in index))
             replaced = count - len(valid)
             if replaced and not repair:
                 continue
             start = complete(p, valid, count) if replaced else valid
             starts.append((e, start, replaced))
-            descents.append(descend(p, start, max_iterations))
+            descents.append(descend(p, start, max_iterations, steepest))
+            logger.info(
+                "  {} сторон, эксперт {}/{} ({}): {:.5f} → {:.5f} м за {} итераций, {:.1f} с",
+                count, number, len(given), e.name, descents[-1].sigmas[0], descents[-1].sigmas[-1],
+                descents[-1].iterations, descents[-1].seconds,
+            )
         rng = np.random.default_rng(seed + count)
-        randoms = [descend(p, rng.choice(len(p.sides), count, replace=False).tolist(), max_iterations) for _ in range(random_starts)]
+        randoms = []
+        for number in range(1, random_starts + 1):
+            randoms.append(descend(p, rng.choice(len(p.sides), count, replace=False).tolist(), max_iterations, steepest))
+            logger.info("  {} сторон, случайный старт {}/{}: {} итераций, {:.1f} с", count, number, random_starts, randoms[-1].iterations, randoms[-1].seconds)
 
         best_found = min((d.sigmas[-1] for d in [*descents, *randoms]), default=reference)
         if best_found < reference * (1 - RTOL):

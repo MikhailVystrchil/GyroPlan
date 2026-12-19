@@ -39,6 +39,25 @@ class Problem:
     def GQG(self) -> np.ndarray:
         return self.G @ self.QG
 
+    def candidate_variances(self, chosen: Sequence[int]) -> np.ndarray:
+        """Наибольшая дисперсия после добавления каждого кандидата к набору `chosen` (по одному): O(n·k·m).
+
+        Эквивалент `candidate_variances(posterior(Q0, G, w, chosen), G, w)`, но без полного пересчёта Q и
+        произведения Q·Gᵀ порядка O(n²·m): используются кэшированные Q0·Gᵀ и G·Q0·Gᵀ и поправка ранга k.
+        """
+        chosen = list(chosen)
+        if chosen:
+            A, B = self.QG[:, chosen], self.GQG[chosen, :]
+            M = np.eye(len(chosen)) / self.w + self.GQG[np.ix_(chosen, chosen)]
+            AM = A @ np.linalg.inv(M)
+            QGs = self.QG - AM @ B
+            s = np.diag(self.GQG) - np.einsum("kj,kj->j", np.linalg.solve(M, B), B)
+            d = np.diag(self.Q0) - np.einsum("ik,ik->i", AM, A)
+        else:
+            QGs, s, d = self.QG, np.diag(self.GQG), np.diag(self.Q0)
+        gain = self.w * (QGs[0::2] ** 2 + QGs[1::2] ** 2) / (1 + self.w * s)
+        return ((d[0::2] + d[1::2])[:, None] - gain).max(axis=0)
+
     def variance(self, idx: Sequence[int]) -> float:
         """Наибольшая дисперсия положения пункта после добавления набора idx: O(n·k²) без пересборки Q."""
         idx = list(idx)

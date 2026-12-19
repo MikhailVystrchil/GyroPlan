@@ -11,6 +11,7 @@ from src.experts.refinement import (
 )
 from src.optimization import ExhaustiveStrategy, GreedySwapStrategy, select_azimuth_sides
 from src.optimization.problem import Problem
+from src.optimization.update import candidate_variances, posterior
 from src.precision import azimuth_scheme, polyline_scheme
 
 
@@ -43,22 +44,39 @@ def no_improving_swap(p, chosen):
     return True
 
 
-def test_descent_reaches_a_local_minimum_with_decreasing_sigma():
+@pytest.mark.parametrize("chosen", [[], [3], [0, 5, 9], [2, 4, 6, 8, 10, 12]])
+def test_fast_candidate_variances_match_the_general_formula(chosen):
+    p = synthetic()
+    expected = candidate_variances(posterior(p.Q0, p.G, p.w, chosen), p.G, p.w)
+    assert p.candidate_variances(chosen) == pytest.approx(expected, rel=1e-9, abs=1e-12)
+
+
+@pytest.mark.parametrize("steepest", [False, True])
+def test_descent_reaches_a_local_minimum_with_decreasing_sigma(steepest):
     p = synthetic()
     start = [0, 1, 2]
-    result = descend(p, start)
+    result = descend(p, start, steepest=steepest)
     assert result.sigmas[0] == pytest.approx(p.sigma(start)) and result.sigmas[-1] == pytest.approx(p.sigma(result.final))
     assert result.iterations == len(result.sigmas) - 1 and result.evaluations > 0
     assert all(a > b for a, b in zip(result.sigmas, result.sigmas[1:]))
     assert no_improving_swap(p, result.final) and len(set(result.final)) == 3
 
 
-def test_descent_from_optimum_makes_no_iterations():
+@pytest.mark.parametrize("steepest", [False, True])
+def test_descent_from_optimum_makes_no_iterations(steepest):
     p = synthetic()
     best = ExhaustiveStrategy().select(p, 3).chosen
-    result = descend(p, best)
+    result = descend(p, best, steepest=steepest)
     assert result.iterations == 0 and sorted(result.final) == sorted(best)
-    assert descend(p, [0, 1, 2], max_iterations=1).iterations <= 1
+    assert descend(p, [0, 1, 2], max_iterations=1, steepest=steepest).iterations <= 1
+
+
+def test_sweep_needs_far_fewer_evaluations_than_steepest():
+    p = synthetic(points=60, candidates=40)
+    start = list(range(8))
+    sweep, steep = descend(p, start), descend(p, start, steepest=True)
+    assert sweep.evaluations < steep.evaluations
+    assert no_improving_swap(p, sweep.final) and no_improving_swap(p, steep.final)
 
 
 def test_complete_extends_greedily():
@@ -75,12 +93,13 @@ def test_reference_is_exact_when_possible():
     assert p.sigma(chosen) == pytest.approx(sigma)
 
 
-def test_refinement_of_expert_solutions():
+@pytest.mark.parametrize("steepest", [False, True])
+def test_refinement_of_expert_solutions(steepest):
     p = synthetic()
     best = ExhaustiveStrategy().select(p, 3).chosen
     poor = [0, 1, 2]
     experts = [expert("a", "студент", sides(p, poor)), expert("b", "инженер", sides(p, best))]
-    (report,) = refine_on_problem(p, experts, counts=(3,), strategies=STRATEGIES, random_starts=6)
+    (report,) = refine_on_problem(p, experts, counts=(3,), strategies=STRATEGIES, random_starts=6, steepest=steepest)
     by_file = {r.expert.file: r for r in report.runs}
     assert report.count == 3 and report.reference_kind == "точный перебор" and len(report.reference_sides) == 3
     optimal = by_file["b"]
