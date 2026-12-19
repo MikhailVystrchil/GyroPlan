@@ -5,7 +5,7 @@ import pytest
 
 from src.loaders import load_network
 from src.optimization import select_azimuth_sides
-from src.optimization import selection as selection_module
+from src.optimization import ExhaustiveStrategy
 from src.precision import azimuth_scheme, polyline_scheme, predict_precision
 
 DXF = Path(__file__).parent.parent / "data" / "network.dxf"
@@ -48,10 +48,9 @@ def test_measured_sides_are_not_candidates(chain, accuracy):
     assert (0, 2) not in selection.sides
 
 
-def test_exhaustive_refuses_huge_search(chain, accuracy, monkeypatch):
-    monkeypatch.setattr(selection_module, "EXHAUSTIVE_LIMIT", 3)
+def test_exhaustive_refuses_huge_search(chain, accuracy):
     with pytest.raises(ValueError):
-        select_azimuth_sides(chain, polyline_scheme(chain), accuracy, 2, "exhaustive")
+        select_azimuth_sides(chain, polyline_scheme(chain), accuracy, 2, ExhaustiveStrategy(limit=3))
 
 
 def test_real_network_single_and_pair(accuracy):

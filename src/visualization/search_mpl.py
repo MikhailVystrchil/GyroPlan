@@ -10,7 +10,10 @@ from src.optimization import SearchReport
 from .common import coordinates
 from .zones import draw_zones, zone_handle
 
-STAGE_COLORS = {"start": "gray", "greedy": "royalblue", "swap": "seagreen", "exhaustive": "purple"}
+STAGE_COLORS = {
+    "start": "gray", "greedy": "royalblue", "swap": "seagreen", "exhaustive": "purple",
+    "annealing": "darkorange", "genetic": "teal",
+}
 
 
 def plot_search_mpl(net: Network, report: SearchReport) -> Figure:

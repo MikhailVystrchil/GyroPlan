@@ -10,7 +10,8 @@ from src.network import Network
 from src.precision import Accuracy
 from src.precision.observations import Observation
 
-from .selection import Problem, build_problem, greedy, solve
+from .selection import Problem, build_problem, solve
+from .strategies import GreedyStrategy
 
 
 @dataclass(frozen=True)
@@ -101,4 +102,4 @@ def sigma_distribution(
         ])
     sigmas = np.sort(_evaluate(p, combos))
     best = min(float(sigmas[0]), solve(p, count, "swap").max_sigma)
-    return Distribution(count, total, exact, sigmas, best, p.sigma(greedy(p, count)[0]))
+    return Distribution(count, total, exact, sigmas, best, p.sigma(GreedyStrategy().select(p, count).chosen))

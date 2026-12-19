@@ -8,7 +8,8 @@ from src.network import Network
 from src.precision import Accuracy
 from src.precision.observations import Observation
 
-from .selection import Selection, build_problem, greedy, solve, worst
+from .selection import Selection, build_problem, solve
+from .strategies import GreedyStrategy, WorstStrategy
 from .update import max_variance, posterior
 
 
@@ -49,8 +50,8 @@ def analyze_search(
     for k in range(1, count + 1):
         selection = solve(p, k, method)
         optimized.append(selection.max_sigma)
-        greedy_sigma.append(p.sigma(greedy(p, k)[0]))
-        worst_sigma.append(p.sigma(worst(p, k)))
+        greedy_sigma.append(p.sigma(GreedyStrategy().select(p, k).chosen))
+        worst_sigma.append(p.sigma(WorstStrategy().select(p, k).chosen))
         random = [p.sigma(rng.choice(len(p.sides), k, replace=False)) for _ in range(samples)]
         band.append(np.percentile(random, [5, 50, 95]))
 

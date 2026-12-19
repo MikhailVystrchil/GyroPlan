@@ -8,7 +8,10 @@ from src.optimization import SearchReport
 from .common import coordinates
 from .zones import zone_trace
 
-STAGE_COLORS = {"start": "gray", "greedy": "royalblue", "swap": "seagreen", "exhaustive": "purple"}
+STAGE_COLORS = {
+    "start": "gray", "greedy": "royalblue", "swap": "seagreen", "exhaustive": "purple",
+    "annealing": "darkorange", "genetic": "teal",
+}
 
 
 def _segments(pts: np.ndarray, sides: list[tuple[int, int]]) -> tuple[list, list]:
