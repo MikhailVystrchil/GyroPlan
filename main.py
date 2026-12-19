@@ -3,7 +3,7 @@ from pathlib import Path
 from loguru import logger
 
 from src.export import export_results
-from src.loaders import load_network
+from src.loaders import load_network, min_gyro_length_from_toml
 from src.optimization import analyze_search
 from src.precision import Accuracy, Precision, azimuth_scheme, polyline_scheme, predict_precision
 from src.visualization import (
@@ -29,7 +29,7 @@ def log_sigma(title: str, precision: Precision) -> None:
 
 def main() -> None:
     accuracy = Accuracy.from_toml(CONFIG_PATH)
-    net = load_network(DXF_PATH, ZONES_PATH)
+    net = load_network(DXF_PATH, ZONES_PATH, min_gyro_length_from_toml(CONFIG_PATH))
     log_sigma("Без азимутов", predict_precision(net, polyline_scheme(net), accuracy))
 
     # необязательно, из файла: add_azimuths_from_toml(net, CONFIG_PATH)

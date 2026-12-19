@@ -3,7 +3,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 from loguru import logger
 
-from src.loaders import load_network
+from src.loaders import load_network, min_gyro_length_from_toml
 from src.network import add_azimuths_from_toml
 from src.optimization import Sampling, sigma_distribution
 from src.precision import Accuracy, azimuth_scheme, polyline_scheme
@@ -17,20 +17,28 @@ DXF_PATH = ROOT / "data" / "network.dxf"
 # ZONES_PATH: Path | None = None
 ZONES_PATH: Path | None = ROOT / "data" / "Обрушения.dxf"
 OUTPUT = ROOT / "output" / "distribution"
-# COUNTS = (1, 2, 3, 5, 10)
-COUNTS = (5, 10, 15)
+# Число сторон не должно превышать число допустимых кандидатов (см. строку «Ограничения» в логе)
+COUNTS = (1, 2, 3, 5, 7)
 BANDS = (0.01, 0.05, 0.10)
 
 
 def main() -> None:
     accuracy = Accuracy.from_toml(CONFIG_PATH)
     sampling = Sampling.from_toml(CONFIG_PATH)
-    net = load_network(DXF_PATH, ZONES_PATH)
+    net = load_network(DXF_PATH, ZONES_PATH, min_gyro_length_from_toml(CONFIG_PATH))
     add_azimuths_from_toml(net, CONFIG_PATH)
     observations = polyline_scheme(net) + azimuth_scheme(net)
     logger.info("Выборка: {:,} расстановок (полный перебор при числе сочетаний до {:,})", sampling.samples, sampling.exact_limit)
 
-    dists = [sigma_distribution(net, observations, accuracy, k, sampling) for k in COUNTS]
+    dists = []
+    for k in COUNTS:
+        try:
+            dists.append(sigma_distribution(net, observations, accuracy, k, sampling))
+        except ValueError as error:
+            logger.warning("Пропущено {} сторон: {}", k, error)
+    if not dists:
+        logger.error("Ни одно из чисел сторон {} не выполнимо при заданных ограничениях", COUNTS)
+        return
 
     for d in dists:
         kind = "полный перебор" if d.exact else f"выборка {len(d.sigmas):,}"

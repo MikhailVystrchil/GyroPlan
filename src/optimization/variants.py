@@ -30,8 +30,15 @@ class StepVariants:
 def greedy_variants(
     net: Network, observations: list[Observation], accuracy: Accuracy, count: int
 ) -> list[StepVariants]:
-    """Повторяет жадный выбор и сохраняет оценки всех вариантов на каждом из `count` шагов."""
+    """Повторяет жадный выбор и сохраняет оценки всех вариантов на каждом из `count` шагов.
+
+    Кандидаты — только допустимые стороны (вне зон обрушений и не короче минимальной длины);
+    если их меньше `count`, выбрасывается ValueError.
+    """
+    if count < 1:
+        raise ValueError("Число шагов должно быть не меньше 1")
     p = build_problem(net, observations, accuracy)
+    p.check_count(count)
     chosen: list[int] = []
     steps: list[StepVariants] = []
     for step in range(1, count + 1):

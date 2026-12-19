@@ -80,20 +80,23 @@ class Problem:
 
 
 def build_problem(net: Network, observations: list[Observation], accuracy: Accuracy) -> Problem:
-    """Кандидаты — стороны без измеренного азимута вне зон обрушений, хотя бы один конец которых определяемый."""
+    """Кандидаты — стороны без измеренного азимута вне зон обрушений и не короче минимальной длины, хотя бы один конец которых определяемый."""
     precision = predict_precision(net, observations, accuracy)
     sides = net.placeable_edges()
-    if net.zones:
+    if net.zones or net.min_gyro_length:
+        unmeasured = net.unmeasured_edges()
         logger.info(
-            "Зоны обрушений: для новых азимутов допустимо {} сторон, исключено {}",
-            len(sides), len(net.unmeasured_edges()) - len(sides),
+            "Ограничения: для новых азимутов допустимо {} сторон, исключено {} (в зонах обрушений: {}, короче {:g} м: {}; возможны пересечения)",
+            len(sides), len(unmeasured) - len(sides), sum(net.is_forbidden(*e) for e in unmeasured),
+            net.min_gyro_length, sum(net.is_too_short(*e) for e in unmeasured),
         )
+    w = 1 / accuracy.azimuth.rad**2
+    ids = tuple(int(i) for i in precision.point_ids)
+    if not sides:
+        return Problem([], np.zeros((0, precision.cov.shape[0])), precision.cov, w, ids)
     G = design_matrix(net, [AzimuthObs(i, j) for i, j in sides], precision.point_ids)
     useful = G.any(axis=1)
-    return Problem(
-        [s for s, u in zip(sides, useful) if u], G[useful], precision.cov, 1 / accuracy.azimuth.rad**2,
-        tuple(int(i) for i in precision.point_ids),
-    )
+    return Problem([s for s, u in zip(sides, useful) if u], G[useful], precision.cov, w, ids)
 
 
 def greedy(p: Problem, count: int) -> tuple[list[int], list[Step]]:

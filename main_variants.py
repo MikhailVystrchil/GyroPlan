@@ -3,7 +3,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 from loguru import logger
 
-from src.loaders import load_network
+from src.loaders import load_network, min_gyro_length_from_toml
 from src.network import add_azimuths_from_toml
 from src.optimization import greedy_variants
 from src.precision import Accuracy, azimuth_scheme, polyline_scheme
@@ -22,7 +22,7 @@ STEPS = 10
 
 def main() -> None:
     accuracy = Accuracy.from_toml(CONFIG_PATH)
-    net = load_network(DXF_PATH, ZONES_PATH)
+    net = load_network(DXF_PATH, ZONES_PATH, min_gyro_length_from_toml(CONFIG_PATH))
     add_azimuths_from_toml(net, CONFIG_PATH)
 
     steps = greedy_variants(net, polyline_scheme(net) + azimuth_scheme(net), accuracy, STEPS)

@@ -80,8 +80,15 @@ def sigma_distribution(
     net: Network, observations: list[Observation], accuracy: Accuracy, count: int,
     sampling: Sampling = Sampling(),
 ) -> Distribution:
-    """Считает наибольшую СКП для всех сочетаний из `count` сторон или, если их слишком много, для случайной выборки."""
+    """Считает наибольшую СКП для всех сочетаний из `count` сторон или, если их слишком много, для случайной выборки.
+
+    Кандидаты — только допустимые стороны (вне зон обрушений и не короче минимальной длины);
+    если их меньше `count`, выбрасывается ValueError.
+    """
+    if count < 1:
+        raise ValueError("Число сторон должно быть не меньше 1")
     p = build_problem(net, observations, accuracy)
+    p.check_count(count)
     m, total = len(p.sides), comb(len(p.sides), count)
     exact = total <= sampling.exact_limit
     if exact:

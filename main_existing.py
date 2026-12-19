@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 from loguru import logger
 
 from src.export import export_results
-from src.loaders import load_network
+from src.loaders import load_network, min_gyro_length_from_toml
 from src.network import add_azimuths_from_toml
 from src.optimization import Tolerance, analyze_search, compare_with_ideal, select_for_tolerance
 from src.precision import Accuracy, azimuth_scheme, polyline_scheme, predict_precision
@@ -27,7 +27,7 @@ ADDITIONAL_COUNT: int | None = None
 def main() -> None:
     accuracy = Accuracy.from_toml(CONFIG_PATH)
     tolerance = Tolerance.from_toml(CONFIG_PATH)
-    net = load_network(DXF_PATH, ZONES_PATH)
+    net = load_network(DXF_PATH, ZONES_PATH, min_gyro_length_from_toml(CONFIG_PATH))
 
     existing = add_azimuths_from_toml(net, CONFIG_PATH)
     if not existing:
