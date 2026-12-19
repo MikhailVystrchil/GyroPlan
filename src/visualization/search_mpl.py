@@ -8,6 +8,7 @@ from src.network import Network
 from src.optimization import SearchReport
 
 from .common import coordinates
+from .zones import draw_zones, zone_handle
 
 STAGE_COLORS = {"start": "gray", "greedy": "royalblue", "swap": "seagreen", "exhaustive": "purple"}
 
@@ -41,6 +42,7 @@ def plot_search_mpl(net: Network, report: SearchReport) -> Figure:
     ax_eff.grid(alpha=0.3)
     ax_eff.legend()
 
+    draw_zones(ax_map, net)
     ax_map.add_collection(LineCollection([[pts[i], pts[j]] for i, j in net.edges()], colors="0.8", linewidths=0.8))
     ids, after, before = np.array(report.point_ids), report.sigma_after, report.sigma_before
     sc = ax_map.scatter(*pts[ids].T, c=after, cmap="turbo", vmin=after.min(), vmax=before.max(), s=22, zorder=2)
@@ -61,6 +63,8 @@ def plot_search_mpl(net: Network, report: SearchReport) -> Figure:
     handles = [Line2D([], [], color="tab:orange", linewidth=4, label="Добавляемые стороны")]
     if report.existing:
         handles.insert(0, Line2D([], [], color="dodgerblue", linewidth=4, label="Ранее определённые стороны"))
+    if net.zones:
+        handles.append(zone_handle())
     ax_map.legend(handles=handles, loc="upper right")
     fig.suptitle(report.summary())
     return fig

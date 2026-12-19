@@ -53,6 +53,8 @@ class Problem:
     def variance(self, idx: Sequence[int]) -> float:
         """Наибольшая дисперсия положения пункта после добавления набора idx: O(n·k²) без пересборки Q."""
         idx = list(idx)
+        if not idx:
+            return max_variance(self.Q0)
         A = self.QG[:, idx]
         S = np.eye(len(idx)) / self.w + self.GQG[np.ix_(idx, idx)]
         d = np.diag(self.Q0) - np.einsum("ik,ik->i", A @ np.linalg.inv(S), A)
@@ -71,12 +73,21 @@ class Problem:
     def step(self, stage: str, idx: Sequence[int]) -> Step:
         return Step(stage, sorted(self.sides[c] for c in idx), self.sigma(idx))
 
+    def check_count(self, count: int) -> None:
+        """Нельзя выбрать больше сторон, чем допустимых кандидатов (с учётом зон обрушений)."""
+        if count > len(self.sides):
+            raise ValueError(f"Нельзя выбрать {count} сторон: допустимых кандидатов {len(self.sides)}")
+
 
 def build_problem(net: Network, observations: list[Observation], accuracy: Accuracy) -> Problem:
-    """Кандидаты — стороны без измеренного азимута, хотя бы один конец которых определяемый."""
+    """Кандидаты — стороны без измеренного азимута вне зон обрушений, хотя бы один конец которых определяемый."""
     precision = predict_precision(net, observations, accuracy)
-    measured = {tuple(sorted(s)) for s in net.azimuths}
-    sides = [e for e in net.edges() if e not in measured]
+    sides = net.placeable_edges()
+    if net.zones:
+        logger.info(
+            "Зоны обрушений: для новых азимутов допустимо {} сторон, исключено {}",
+            len(sides), len(net.unmeasured_edges()) - len(sides),
+        )
     G = design_matrix(net, [AzimuthObs(i, j) for i, j in sides], precision.point_ids)
     useful = G.any(axis=1)
     return Problem(
@@ -143,10 +154,12 @@ def worst(p: Problem, count: int) -> list[int]:
                 chosen[pos], current, improved = c, variances[c], True
     return chosen
 
+
 METHODS = {"greedy": greedy, "swap": swap, "exhaustive": exhaustive}
 
 
 def solve(p: Problem, count: int, method: str = "swap") -> Selection:
+    p.check_count(count)
     chosen, trace = METHODS[method](p, count)
     return Selection(sorted(p.sides[c] for c in chosen), p.sigma(chosen), sqrt(max_variance(p.Q0)), trace)
 

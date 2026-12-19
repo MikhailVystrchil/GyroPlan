@@ -7,6 +7,7 @@ from src.network import Network
 from src.precision import Precision
 
 from .common import azimuth_label, coordinates, ellipse_arrays, ellipse_scale, midpoints
+from .zones import draw_zones
 
 AZIMUTH_LABEL = "Стороны с дир. углом"
 
@@ -19,6 +20,7 @@ def plot_network_mpl(net: Network, precision: Precision, scale: float | None = N
     marked = [s for s in precision.sides if s.azimuth_measured]
 
     fig, ax = plt.subplots(figsize=(10, 8))
+    draw_zones(ax, net)
     ax.add_collection(LineCollection([[pts[s.i], pts[s.j]] for s in precision.sides], colors="0.4", linewidths=0.8))
     if marked:
         ax.add_collection(LineCollection([[pts[s.i], pts[s.j]] for s in marked], colors="tab:orange", linewidths=3, zorder=1))

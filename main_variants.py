@@ -12,13 +12,17 @@ from src.visualization import plot_variants_mpl, plot_variants_plotly
 ROOT = Path(__file__).parent
 CONFIG_PATH = ROOT / "config.toml"
 DXF_PATH = ROOT / "data" / "network.dxf"
+# Необязательно: DXF с замкнутыми полилиниями — зонами обрушений (варианты считаются только по допустимым сторонам),
+# например ROOT / "data" / "zones.dxf"
+# ZONES_PATH: Path | None = None
+ZONES_PATH: Path | None = ROOT / "data" / "Обрушения.dxf"
 OUTPUT = ROOT / "output" / "variants"
 STEPS = 10
 
 
 def main() -> None:
     accuracy = Accuracy.from_toml(CONFIG_PATH)
-    net = load_network(DXF_PATH)
+    net = load_network(DXF_PATH, ZONES_PATH)
     add_azimuths_from_toml(net, CONFIG_PATH)
 
     steps = greedy_variants(net, polyline_scheme(net) + azimuth_scheme(net), accuracy, STEPS)

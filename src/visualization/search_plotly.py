@@ -6,6 +6,7 @@ from src.network import Network
 from src.optimization import SearchReport
 
 from .common import coordinates
+from .zones import zone_trace
 
 STAGE_COLORS = {"start": "gray", "greedy": "royalblue", "swap": "seagreen", "exhaustive": "purple"}
 
@@ -47,6 +48,8 @@ def plot_search_plotly(net: Network, report: SearchReport) -> go.Figure:
     if report.tolerance:
         fig.add_hline(y=report.tolerance, line=dict(color="black", dash="dot"), annotation_text="допуск", row=1, col=2)
 
+    if net.zones:
+        fig.add_trace(zone_trace(net), row=2, col=1)
     side_x, side_y = _segments(pts, net.edges())
     fig.add_trace(go.Scatter(x=side_x, y=side_y, mode="lines", line=dict(color="lightgray", width=1), hoverinfo="skip", showlegend=False), row=2, col=1)
     ids, after, before = np.array(report.point_ids), report.sigma_after, report.sigma_before

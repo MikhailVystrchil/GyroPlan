@@ -14,6 +14,10 @@ from src.visualization import plot_network_mpl, plot_network_plotly, plot_search
 ROOT = Path(__file__).parent
 CONFIG_PATH = ROOT / "config.toml"
 DXF_PATH = ROOT / "data" / "network.dxf"
+# Необязательно: DXF с замкнутыми полилиниями — зонами обрушений (новые гиростороны в них и на их границах не ставятся;
+# ранее определённые стороны в зонах учитываются), например ROOT / "data" / "zones.dxf"
+# ZONES_PATH: Path | None = None
+ZONES_PATH: Path | None = ROOT / "data" / "Обрушения.dxf"
 OUTPUT = ROOT / "output" / "existing"
 
 # None — число добавляемых сторон подбирается по допуску из config.toml; число — добавить ровно столько сторон
@@ -23,7 +27,7 @@ ADDITIONAL_COUNT: int | None = None
 def main() -> None:
     accuracy = Accuracy.from_toml(CONFIG_PATH)
     tolerance = Tolerance.from_toml(CONFIG_PATH)
-    net = load_network(DXF_PATH)
+    net = load_network(DXF_PATH, ZONES_PATH)
 
     existing = add_azimuths_from_toml(net, CONFIG_PATH)
     if not existing:
@@ -35,7 +39,7 @@ def main() -> None:
         result = select_for_tolerance(net, observations, accuracy, tolerance)
         if result.selection is None:
             logger.error(
-                "Допуск {:.3f} м (СКП {:.3f} м) недостижим: даже с азимутами на всех сторонах наибольшая СКП {:.3f} м",
+                "Допуск {:.3f} м (СКП {:.3f} м) недостижим: даже с азимутами на всех допустимых сторонах наибольшая СКП {:.3f} м",
                 tolerance.limit.m, tolerance.sigma.m, result.best_possible,
             )
             return
@@ -92,4 +96,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-    

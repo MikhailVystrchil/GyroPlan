@@ -5,6 +5,7 @@ from src.network import Network
 from src.precision import Precision, SideError
 
 from .common import azimuth_label, coordinates, ellipse_arrays, ellipse_scale, midpoints
+from .zones import zone_trace
 
 AZIMUTH_LABEL = "Стороны с дир. углом"
 POINT_HOVER = (
@@ -77,6 +78,8 @@ def plot_network_plotly(net: Network, precision: Precision, scale: float | None 
         traces.insert(2, go.Scatter(x=mid[:, 0], y=mid[:, 1], mode="text", text=[azimuth_label(s) for s in marked],
                                     textposition="top center", textfont=dict(color="darkorange"),
                                     hoverinfo="skip", showlegend=False, name="Подписи дир. углов"))
+    if net.zones:
+        traces.insert(0, zone_trace(net))
 
     fig = go.Figure(traces)
     fig.update_layout(

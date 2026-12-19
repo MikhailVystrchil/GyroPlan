@@ -14,8 +14,12 @@ from src.visualization import (
 ROOT = Path(__file__).parent
 CONFIG_PATH = ROOT / "config.toml"
 DXF_PATH = ROOT / "data" / "network.dxf"
+# Необязательно: DXF с замкнутыми полилиниями — зонами обрушений (новые гиростороны в них и на их границах не ставятся),
+# например ROOT / "data" / "zones.dxf"
+# ZONES_PATH: Path | None = None
+ZONES_PATH: Path | None = ROOT / "data" / "Обрушения.dxf"
 OUTPUT = ROOT / "output"
-AZIMUTH_COUNT = 14
+AZIMUTH_COUNT = 5
 
 
 def log_sigma(title: str, precision: Precision) -> None:
@@ -25,7 +29,7 @@ def log_sigma(title: str, precision: Precision) -> None:
 
 def main() -> None:
     accuracy = Accuracy.from_toml(CONFIG_PATH)
-    net = load_network(DXF_PATH)
+    net = load_network(DXF_PATH, ZONES_PATH)
     log_sigma("Без азимутов", predict_precision(net, polyline_scheme(net), accuracy))
 
     # необязательно, из файла: add_azimuths_from_toml(net, CONFIG_PATH)

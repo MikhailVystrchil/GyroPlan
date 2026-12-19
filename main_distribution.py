@@ -12,16 +12,20 @@ from src.visualization import plot_distribution_mpl, plot_distribution_plotly
 ROOT = Path(__file__).parent
 CONFIG_PATH = ROOT / "config.toml"
 DXF_PATH = ROOT / "data" / "network.dxf"
+# Необязательно: DXF с замкнутыми полилиниями — зонами обрушений (расстановки считаются только по допустимым сторонам),
+# например ROOT / "data" / "zones.dxf"
+# ZONES_PATH: Path | None = None
+ZONES_PATH: Path | None = ROOT / "data" / "Обрушения.dxf"
 OUTPUT = ROOT / "output" / "distribution"
 # COUNTS = (1, 2, 3, 5, 10)
-COUNTS = (13, 14)
+COUNTS = (5, 10, 15)
 BANDS = (0.01, 0.05, 0.10)
 
 
 def main() -> None:
     accuracy = Accuracy.from_toml(CONFIG_PATH)
     sampling = Sampling.from_toml(CONFIG_PATH)
-    net = load_network(DXF_PATH)
+    net = load_network(DXF_PATH, ZONES_PATH)
     add_azimuths_from_toml(net, CONFIG_PATH)
     observations = polyline_scheme(net) + azimuth_scheme(net)
     logger.info("Выборка: {:,} расстановок (полный перебор при числе сочетаний до {:,})", sampling.samples, sampling.exact_limit)
