@@ -1,17 +1,32 @@
 [project]
 name = "gyroplan"
 version = "0.1.0"
-description = ""
+description = "Предрасчёт точности подземной маркшейдерской сети и выбор гиро-сторон"
 authors = [
-    {name = "MikhailVystrchil",email = "Ratven@yandex.ru"}
+    {name = "MikhailVystrchil", email = "Ratven@yandex.ru"}
 ]
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "numpy (>=2.5.5,<3.0.0)"
+    "numpy (>=2.5.5,<3.0.0)",
+    "ezdxf (>=1.4.5,<2.0.0)",
+    "loguru (>=0.8.0,<0.9.0)",
+    "matplotlib (>=3.11.2,<4.0.0)",
+    "plotly (>=7.2.0,<8.0.0)"
 ]
 
+[tool.poetry]
+package-mode = false
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
+
+[dependency-groups]
+dev = [
+    "pytest (>=9.2.0,<10.0.0)"
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
