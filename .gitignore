@@ -224,3 +224,8 @@ __marimo__/
 
 .idea/
 /output/
+
+data/experts/*.toml
+!data/experts/__experts.toml
+
+.DS_Store
